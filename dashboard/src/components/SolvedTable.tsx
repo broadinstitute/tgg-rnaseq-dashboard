@@ -173,7 +173,7 @@ export default function SolvedTable({ rows, tissue, hideColumns = [], showStatus
       <div className={`table-wrap${expanded ? " expanded" : ""}`}>
         <table style={{ tableLayout: "fixed" }}>
           <colgroup>
-            <col style={{ width: "3%" }} />
+            <col style={{ width: "28px" }} />
             {columns.map((c) => <col key={c} style={{ width: `${(WIDTHS[c] * widthScale).toFixed(1)}%` }} />)}
           </colgroup>
           <thead>

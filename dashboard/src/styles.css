@@ -109,7 +109,7 @@ td.group { font-weight: 600; vertical-align: top; background: var(--surface); }
 tr.group-start td { border-top: 2px solid #cfd6dd; }
 tr:hover td.group { background: var(--surface); }
 
-th.idx, td.idx { width: 1%; padding-left: 8px; padding-right: 4px; text-align: right; color: var(--ink-3); font-size: 11px; font-variant-numeric: tabular-nums; cursor: default; }
+th.idx, td.idx { width: 28px; padding-left: 4px; padding-right: 2px; text-align: left; color: var(--ink-3); font-size: 11px; font-variant-numeric: tabular-nums; cursor: default; }
 
 .tooltip {
   position: absolute; pointer-events: none; background: var(--ink); color: #fff; font-size: 12px;
