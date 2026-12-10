@@ -88,7 +88,7 @@ interface Props {
 
 export default function SolvedTable({ rows, tissue, hideColumns = [], showStatusFilter = true, title = "Solved table", emptySampleMessage, note, badge, plots = [], selection, onClearSelection, sample, onClearSample, onSelectSample }: Props) {
   const columns = OUTPUT_COLUMNS.filter((c) => !hideColumns.includes(c));
-  const widthScale = 100 / columns.reduce((n, c) => n + WIDTHS[c], 0);
+  const widthScale = 98 / columns.reduce((n, c) => n + WIDTHS[c], 0);   // 2% is the index column
   const [filter, setFilter] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [minCount, setMinCount] = useState<Partial<Record<keyof SolvedRow, number>>>({});
@@ -173,7 +173,7 @@ export default function SolvedTable({ rows, tissue, hideColumns = [], showStatus
       <div className={`table-wrap${expanded ? " expanded" : ""}`}>
         <table style={{ tableLayout: "fixed" }}>
           <colgroup>
-            <col style={{ width: "28px" }} />
+            <col style={{ width: "2%" }} />
             {columns.map((c) => <col key={c} style={{ width: `${(WIDTHS[c] * widthScale).toFixed(1)}%` }} />)}
           </colgroup>
           <thead>
