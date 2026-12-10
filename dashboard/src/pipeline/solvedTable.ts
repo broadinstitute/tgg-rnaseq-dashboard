@@ -120,6 +120,10 @@ export function buildSolvedTable(inputs: PipelineInputs): BuildResult {
     const r = loadOutriderSignificant(rows, tissue, rnaAll, outriderCutoff);
     outriderPerSample[tissue] = r.stats.perSample;
     stats.outrider[tissue] = { total: r.stats.total, significant: r.stats.significant, wgsMapped: r.stats.wgsMapped };
+    if (r.stats.significant > 0 && r.stats.wgsMapped === 0) {
+      const example = rows.find((x) => x.sampleID)?.sampleID ?? "?";
+      stats.warnings.push(`OUTRIDER (${tissue}): ${r.stats.significant} significant rows, but none of their sampleIDs (e.g. "${example}") match a sample_id in the RNA-seq metadata, so no expression outliers were attached.`);
+    }
     return r.outliers;
   });
   const outriderSummary = summarizeOutrider(outriderOutliers);

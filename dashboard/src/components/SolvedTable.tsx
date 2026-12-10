@@ -82,9 +82,11 @@ interface Props {
   plots?: { label: string; open: () => void }[];
   selection: Selection | null; onClearSelection: () => void;
   sample: string | null; onClearSample: () => void;
+  /** Clicking a sample ID opens it in the sample panel. */
+  onSelectSample?: (sample: string) => void;
 }
 
-export default function SolvedTable({ rows, tissue, hideColumns = [], showStatusFilter = true, title = "Solved table", emptySampleMessage, note, badge, plots = [], selection, onClearSelection, sample, onClearSample }: Props) {
+export default function SolvedTable({ rows, tissue, hideColumns = [], showStatusFilter = true, title = "Solved table", emptySampleMessage, note, badge, plots = [], selection, onClearSelection, sample, onClearSample, onSelectSample }: Props) {
   const columns = OUTPUT_COLUMNS.filter((c) => !hideColumns.includes(c));
   const widthScale = 100 / columns.reduce((n, c) => n + WIDTHS[c], 0);
   const [filter, setFilter] = useState("");
@@ -233,7 +235,15 @@ export default function SolvedTable({ rows, tissue, hideColumns = [], showStatus
                   <td className="idx">{i + 1}</td>
                   {columns.map((c) => {
                     if (c === "Sample_ID" || c === "Solved_status") {
-                      return first ? <td key={c} rowSpan={span} className={c === "Sample_ID" ? "group" : "group-status"}>{r[c]}</td> : null;
+                      if (!first) return null;
+                      if (c === "Sample_ID" && onSelectSample) {
+                        return (
+                          <td key={c} rowSpan={span} className="group">
+                            <a className="sample-link" onClick={() => onSelectSample(r.Sample_ID)} title="Open this sample across all analyses">{r.Sample_ID}</a>
+                          </td>
+                        );
+                      }
+                      return <td key={c} rowSpan={span} className={c === "Sample_ID" ? "group" : "group-status"}>{r[c]}</td>;
                     }
                     return (
                       <td key={c} className={NUMERIC.has(c) ? "num" : NOWRAP.has(c) ? "nowrap" : WRAP.has(c) ? "wrap" : undefined}>

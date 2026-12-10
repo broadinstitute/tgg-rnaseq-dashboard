@@ -209,3 +209,5 @@ table.mini { width: auto; min-width: 60%; font-size: 12.5px; }
 table.mini th { position: static; cursor: default; white-space: nowrap; }
 table.mini td { white-space: nowrap; }
 table.mini td.wrap { white-space: normal; max-width: 320px; }
+a.sample-link { color: var(--accent); cursor: pointer; text-decoration: none; }
+a.sample-link:hover { text-decoration: underline; }

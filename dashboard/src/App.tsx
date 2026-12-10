@@ -483,7 +483,7 @@ export default function App() {
                          emptySampleMessage={sampleSel ? explainEmpty(sampleSel) : undefined}
                          note={untagged ? <>Only FRASER2 outliers in <a className="emph" onClick={() => openFaq("gene-sets")} title="How these genes are selected (FAQ)">CONSTRAINED OR DISEASE-ASSOCIATED GENES</a> are shown.</> : undefined}
                          selection={selection} onClearSelection={() => setSelection(null)}
-                         sample={sampleSel} onClearSample={() => setSampleSel(null)} />
+                         sample={sampleSel} onClearSample={() => setSampleSel(null)} onSelectSample={selectSample} />
           </div>
         )}
         {/* plots live in tabs below the table; interacting with a plot filters the table above */}
