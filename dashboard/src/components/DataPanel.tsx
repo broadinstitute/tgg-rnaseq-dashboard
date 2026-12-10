@@ -97,7 +97,7 @@ export default function DataPanel(p: Props) {
                 <span className="name" title={b.object.gsUrl}>{b.object.name.split("/").pop()}</span>
                 <span className="arrow">→</span>
                 <span className="kind">{KIND_LABELS[b.kind]}</span>
-                {b.kind === "fraser" && (
+                {(b.kind === "fraser" || b.kind === "outrider") && (
                   <input
                     type="text" list="tissue-options" placeholder="tissue" className="tissue"
                     value={b.tissue ?? ""}

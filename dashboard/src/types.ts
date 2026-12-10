@@ -43,6 +43,10 @@ export interface SolvedRow {
   Median_TPM_in_tissue_cohort: string;
   delta_psi: string;
   "p-value": string;
+  /** OUTRIDER expression outliers in the gene: count, z-scores and padj (most significant first). */
+  OUTRIDER_sig_outlier_count: number;
+  outrider_zscore: string;
+  outrider_padj: string;
   /** Which restricted gene sets the gene belongs to ("constrained; disease-associated"), or "". */
   Gene_set: string;
 }
@@ -60,6 +64,9 @@ export const OUTPUT_COLUMNS: (keyof SolvedRow)[] = [
   "Median_TPM_in_tissue_cohort",
   "delta_psi",
   "p-value",
+  "OUTRIDER_sig_outlier_count",
+  "outrider_zscore",
+  "outrider_padj",
   "Gene_set",
 ];
 
@@ -87,6 +94,7 @@ export const VARIANT_COLUMNS: (keyof SolvedRow)[] = ["hgvsc", "Seqr_tagged_varia
 /** Shown only for the untagged cohort, where the gene-set filter applies. */
 export const GENE_SET_COLUMNS: (keyof SolvedRow)[] = ["Gene_set"];
 export const DEFAULT_PADJ_CUTOFF = 0.05;
+export const DEFAULT_OUTRIDER_CUTOFF = 0.05;
 
 /** Significant FRASER2 junctions per RNA sample in a tissue's run (all genes), for ranking samples. */
 export interface SampleOutlierCount {
@@ -96,6 +104,8 @@ export interface SampleOutlierCount {
   /** The sample belongs to the cohort being viewed (solved or unsolved). */
   inCohort: boolean;
   count: number;
+  /** Significant OUTRIDER expression outliers for the same sample (0 when no OUTRIDER table). */
+  outriderCount: number;
 }
 
 /** Counts logged while building, shown to the user so ID-mapping failures are visible. */
@@ -108,6 +118,7 @@ export interface BuildStats {
   /** Per tissue: RNA-seq samples in the metadata, and how many belong to the cohort. */
   rnaByTissue: Record<string, { total: number; inCohort: number }>;
   fraser: Record<string, { total: number; significant: number; geneMapped: number; wgsMapped: number; perSample: Map<string, number> }>;
+  outrider: Record<string, { total: number; significant: number; wgsMapped: number }>;
   rows: number;
   rowsWithOutliers: number;
   /** Distinct solved samples with at least one significant FRASER2 outlier in their solved gene. */

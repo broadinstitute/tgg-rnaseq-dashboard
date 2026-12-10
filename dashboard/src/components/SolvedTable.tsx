@@ -16,6 +16,9 @@ const LABELS: Record<keyof SolvedRow, string> = {
   Median_TPM_in_tissue_cohort: "Median TPM",
   delta_psi: "ΔPSI",
   "p-value": "Padj",
+  OUTRIDER_sig_outlier_count: "#\u00a0OUTRIDER outliers",
+  outrider_zscore: "z-score",
+  outrider_padj: "OUTRIDER Padj",
   Gene_set: "Gene set",
 };
 
@@ -23,10 +26,11 @@ const LABELS: Record<keyof SolvedRow, string> = {
 const WIDTHS: Record<keyof SolvedRow, number> = {
   Sample_ID: 9, Solved_status: 7, Solved_gene: 8, hgvsc: 15, Tissue: 7,
   FRASER2_sig_outlier_count: 7, "Seqr_tagged_variants (N>0)": 7, Seqr_variant_consequence: 13,
-  TPM_in_sample: 7, Median_TPM_in_tissue_cohort: 7, delta_psi: 7, "p-value": 7, Gene_set: 10,
+  TPM_in_sample: 6, Median_TPM_in_tissue_cohort: 6, delta_psi: 6, "p-value": 6,
+  OUTRIDER_sig_outlier_count: 7, outrider_zscore: 6, outrider_padj: 6, Gene_set: 9,
 };
 
-const NUMERIC: Set<keyof SolvedRow> = new Set(["FRASER2_sig_outlier_count", "Seqr_tagged_variants (N>0)"]);
+const NUMERIC: Set<keyof SolvedRow> = new Set(["FRASER2_sig_outlier_count", "Seqr_tagged_variants (N>0)", "OUTRIDER_sig_outlier_count"]);
 const TPM: Set<keyof SolvedRow> = new Set(["TPM_in_sample", "Median_TPM_in_tissue_cohort"]);
 const NOWRAP: Set<keyof SolvedRow> = new Set(["Sample_ID", "Solved_status", "Solved_gene", "Tissue"]);
 
@@ -43,21 +47,22 @@ const fmtTpm = (n: number) => n.toFixed(2);
 const fmtDeltaPsi = (n: number) => n.toFixed(2);
 const fmtPadj = (n: number) => (n === 0 ? "0" : n >= 0.001 ? n.toPrecision(2) : n.toExponential(1));
 
-const ONE_PER_LINE: Set<keyof SolvedRow> = new Set(["delta_psi", "p-value", "TPM_in_sample", "Median_TPM_in_tissue_cohort"]);
+const ONE_PER_LINE: Set<keyof SolvedRow> = new Set(["delta_psi", "p-value", "TPM_in_sample", "Median_TPM_in_tissue_cohort", "outrider_zscore", "outrider_padj"]);
 
 function display(c: keyof SolvedRow, v: string | number): React.ReactNode {
   const s = String(v);
   let text = s;
   if (TPM.has(c)) text = formatList(s, fmtTpm);
   else if (c === "delta_psi") text = formatList(s, fmtDeltaPsi);
-  else if (c === "p-value") text = formatList(s, fmtPadj);
+  else if (c === "p-value" || c === "outrider_padj") text = formatList(s, fmtPadj);
+  else if (c === "outrider_zscore") text = formatList(s, fmtDeltaPsi);
   if (ONE_PER_LINE.has(c) && text.includes(";")) {
     return text.split(";").map((p, i) => <div key={i} className="nowrap">{p.trim()}</div>);
   }
   return text;
 }
 
-const WRAP: Set<keyof SolvedRow> = new Set(["Seqr_variant_consequence", "delta_psi", "p-value"]);
+const WRAP: Set<keyof SolvedRow> = new Set(["Seqr_variant_consequence", "delta_psi", "p-value", "outrider_zscore", "outrider_padj"]);
 
 interface Props {
   rows: SolvedRow[]; tissue: string;
@@ -86,6 +91,7 @@ export default function SolvedTable({ rows, tissue, hideColumns = [], showStatus
   const [expanded, setExpanded] = useState(false);
   const [minCount, setMinCount] = useState<Partial<Record<keyof SolvedRow, number>>>({});
   const [outliers, setOutliers] = useState<"" | "zero" | "nonzero">("");
+  const [exprOutliers, setExprOutliers] = useState<"" | "zero" | "nonzero">("");
   const [statusFilter, setStatusFilter] = useState("");
   const statuses = useMemo(() => [...new Set(rows.map((r) => r.Solved_status))].filter(Boolean).sort(), [rows]);
   const [sort, setSort] = useState<{ col: keyof SolvedRow; dir: 1 | -1 } | null>(null);
@@ -99,7 +105,8 @@ export default function SolvedTable({ rows, tissue, hideColumns = [], showStatus
         (!sample || r.Sample_ID === sample) &&
         (!statusFilter || r.Solved_status === statusFilter) &&
         (outliers === "" || (outliers === "zero") === (r.FRASER2_sig_outlier_count === 0)) &&
-        [...NUMERIC].every((c) => c === "FRASER2_sig_outlier_count" || minCount[c] === undefined || (r[c] as number) >= minCount[c]!) &&
+        (exprOutliers === "" || (exprOutliers === "zero") === (r.OUTRIDER_sig_outlier_count === 0)) &&
+        [...NUMERIC].every((c) => c === "FRASER2_sig_outlier_count" || c === "OUTRIDER_sig_outlier_count" || minCount[c] === undefined || (r[c] as number) >= minCount[c]!) &&
         (!q || OUTPUT_COLUMNS.some((c) => String(r[c]).toLowerCase().includes(q))),
     );
     // Rows stay grouped by sample; the chosen sort orders samples (when sorting by Sample) or rows within a sample.
@@ -112,7 +119,7 @@ export default function SolvedTable({ rows, tissue, hideColumns = [], showStatus
     const within = sort && sort.col !== "Sample_ID" ? cmp(sort.col, sort.dir) : cmp("Tissue", 1);
     out.sort((a, b) => bySample(a, b) || within(a, b));
     return out;
-  }, [rows, filter, tissue, selection, sample, statusFilter, minCount, outliers, sort]);
+  }, [rows, filter, tissue, selection, sample, statusFilter, minCount, outliers, exprOutliers, sort]);
 
   const download = () => {
     const blob = new Blob([toTsv(columns, visible)], { type: "text/tab-separated-values" });
@@ -193,7 +200,17 @@ export default function SolvedTable({ rows, tissue, hideColumns = [], showStatus
                       <option value="zero">zero</option>
                     </select>
                   )}
-                  {NUMERIC.has(c) && c !== "FRASER2_sig_outlier_count" && (
+                  {c === "OUTRIDER_sig_outlier_count" && (
+                    <select
+                      className="header-filter" value={exprOutliers} title="Filter by expression outlier count"
+                      onClick={(e) => e.stopPropagation()} onChange={(e) => setExprOutliers(e.target.value as "" | "zero" | "nonzero")}
+                    >
+                      <option value="">all</option>
+                      <option value="nonzero">non-zero</option>
+                      <option value="zero">zero</option>
+                    </select>
+                  )}
+                  {NUMERIC.has(c) && c !== "FRASER2_sig_outlier_count" && c !== "OUTRIDER_sig_outlier_count" && (
                     <span className="header-filter min" onClick={(e) => e.stopPropagation()} title="Show rows with at least this many">
                       ≥{" "}
                       <input

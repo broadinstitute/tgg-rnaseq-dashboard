@@ -170,6 +170,32 @@ TTN,7,8,10,11
     expect(ttn.delta_psi).toBe("-0.5");
   });
 
+  it("adds OUTRIDER expression outliers per gene and per sample", () => {
+    const { rows, sampleOutliers } = buildSolvedTable(inputs(allSolved));
+    const tnni1 = rows.find((r) => r.Sample_ID === "ABG05" && r.hgvsc === "ENST1:c.1A>G")!;
+    expect(tnni1.OUTRIDER_sig_outlier_count).toBe(1);        // padj 0.001 <= 0.05
+    expect(tnni1.outrider_zscore).toBe("-4.2");
+    expect(tnni1.outrider_padj).toBe("0.001");
+    const samd11 = rows.find((r) => r.Sample_ID === "ABG05" && r.hgvsc === "ENST2:c.9A>G")!;
+    expect(samd11.OUTRIDER_sig_outlier_count).toBe(0);       // padj 0.5 above the cutoff
+    const abg05 = sampleOutliers.find((s) => s.tissue === "muscle" && s.rnaSampleId === "ABG05")!;
+    expect(abg05.outriderCount).toBe(1);
+    // a looser OUTRIDER cutoff picks up SAMD11 without touching FRASER2
+    const loose = buildSolvedTable({ ...inputs(allSolved), outriderCutoff: 0.5 }).rows.find((r) => r.Sample_ID === "ABG05" && r.hgvsc === "ENST2:c.9A>G")!;
+    expect(loose.OUTRIDER_sig_outlier_count).toBe(1);
+    expect(loose.FRASER2_sig_outlier_count).toBe(0);
+  });
+
+  it("untagged cohort includes genes with only an OUTRIDER outlier", () => {
+    const statuses = { ABG05: "Solved", MNG01: "Unsolved", ABG06: "Unsolved", OTHER: "Unsolved", ZZZ: "Solved" };
+    const geneSets = { constrained: ["TTN"], "disease-associated": ["TTN"] };
+    const { rows } = buildSolvedTable({ ...inputs(statuses), geneSets, cohort: "untagged" });
+    const ttn = rows.find((r) => r.Sample_ID === "OTHER" && r.Solved_gene === "TTN")!;
+    expect(ttn.FRASER2_sig_outlier_count).toBe(0);
+    expect(ttn.OUTRIDER_sig_outlier_count).toBe(1);
+    expect(ttn.outrider_zscore).toBe("3.8");
+  });
+
   it("honours the padjust cutoff: ABG05 TNNI1 has junctions at 1e-5, 0.01 and 0.5", () => {
     const count = (padjCutoff: number) =>
       buildSolvedTable({ ...inputs(allSolved), padjCutoff }).rows

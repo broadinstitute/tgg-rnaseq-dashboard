@@ -201,3 +201,11 @@ a.emph:hover { text-decoration-color: #c0392b; }
 .badge-discovery { color: #5b3fa3; background: #ede7fa; border-color: #cfc2ef; }
 .segmented button.active .badge-prioritization { color: #fbe7f1; background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.35); }
 .segmented button.active .badge-discovery { color: #ede7fa; background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.35); }
+
+/* sample panel */
+.sample-panel { border-left: 4px solid var(--accent); }
+.sample-panel h2 { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 16px; }
+table.mini { width: auto; min-width: 60%; font-size: 12.5px; }
+table.mini th { position: static; cursor: default; white-space: nowrap; }
+table.mini td { white-space: nowrap; }
+table.mini td.wrap { white-space: normal; max-width: 320px; }

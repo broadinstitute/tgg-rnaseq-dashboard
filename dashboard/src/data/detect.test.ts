@@ -10,6 +10,7 @@ describe("detectKind", () => {
     expect(detectKind("gene,worst_consequence,hgvsc,sample_1,sample_2\n")).toBe("priorityVariants");
     expect(detectKind("seqnames\tstart\tsampleID\thgncSymbol\tpadjust\tdeltaPsi\n")).toBe("fraser");
     expect(detectKind("gene,ABG05,MNG01\nTNNI1,1,2\n")).toBe("tpm");
+    expect(detectKind("sampleID\tgeneID\tsymbol\tbiotype\tpValue\tpadjust\tzScore\trawcounts\n")).toBe("outrider");
     expect(detectKind("#1.2\n5\t1\nName\tDescription\tABG05\n")).toBe("tpm");
     expect(detectKind("foo,bar\n1,2\n")).toBeNull();
     expect(detectKind('["AAK1", "AAMP"]', "constrained_genes.json")).toBe("constrainedGenes");
@@ -30,6 +31,8 @@ describe("detectKind", () => {
     expect(classifyReleaseFile("releases/11_12_2026/muscle_200_samples.csv")).toEqual({ kind: "fraser", tissue: "muscle" });
     expect(classifyReleaseFile("releases/11_12_2026/fraser2_fibroblasts.tsv.gz")).toEqual({ kind: "fraser", tissue: "fibroblasts" });
     expect(classifyReleaseFile("releases/11_12_2026/results.csv")).toEqual({ kind: "fraser", tissue: null });
+    expect(classifyReleaseFile("releases/11_12_2026/outrider_muscle.tsv.gz")).toEqual({ kind: "outrider", tissue: "muscle" });
+    expect(classifyReleaseFile("releases/11_12_2026/untagged_table_muscle_padj0.05.csv")).toBeNull();
     expect(classifyReleaseFile("releases/11_12_2026/all_variants.csv")).toEqual({ kind: "allVariants", tissue: null });
     expect(classifyReleaseFile("releases/11_12_2026/README.md")).toBeNull();
     expect(classifyReleaseFile("releases/11_12_2026/solved_table_muscle_padj0.05.csv")).toBeNull();

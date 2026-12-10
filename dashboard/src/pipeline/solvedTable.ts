@@ -1,9 +1,10 @@
 import { isBlank } from "../data/csv";
 import { loadFraserSignificant, fraserKey, summarizeFraser, type FraserSummary } from "./fraser";
+import { loadOutriderSignificant, summarizeOutrider, type OutriderOutlier } from "./outrider";
 import { filterSolved, individualsWithStatus, loadGeneMap, loadRnaSamples } from "./metadata";
 import { parseTpmMatrix, tpmColumns } from "./tpm";
 import { combineVariants, loadAllVariants, loadPriorityVariants, pairKey, uniquePairs } from "./variants";
-import { COHORT_STATUSES, DEFAULT_PADJ_CUTOFF, SEP, type BuildStats, type Cohort, type Row, type SampleOutlierCount, type SolvedRow, type TpmMatrix } from "../types";
+import { COHORT_STATUSES, DEFAULT_OUTRIDER_CUTOFF, DEFAULT_PADJ_CUTOFF, SEP, type FraserOutlier, type BuildStats, type Cohort, type Row, type SampleOutlierCount, type SolvedRow, type TpmMatrix } from "../types";
 import { ALL_TISSUES } from "../data/detect";
 
 export interface PipelineInputs {
@@ -16,6 +17,10 @@ export interface PipelineInputs {
   geneSets?: Record<string, string[]>;
   /** tissue -> FRASER2 results rows (transcriptome-wide). */
   fraser: Record<string, Row[]>;
+  /** tissue -> OUTRIDER results rows (optional). */
+  outrider?: Record<string, Row[]>;
+  /** OUTRIDER padjust cutoff (<=). */
+  outriderCutoff?: number;
   /** tissue -> TPM matrix text (genes x samples CSV, or a .gct), or an already parsed matrix. */
   tpm: Record<string, string | TpmMatrix>;
   padjCutoff?: number;
@@ -28,6 +33,9 @@ export interface BuildResult {
   stats: BuildStats;
   /** Every sample in each tissue's FRASER2 run with its significant-junction count; solved ones flagged. */
   sampleOutliers: SampleOutlierCount[];
+  /** Significant FRASER2 / OUTRIDER outliers with a mapped WGS ID (all genes), for the sample panel. */
+  fraserOutliers: FraserOutlier[];
+  outriderOutliers: OutriderOutlier[];
   /** seqr status of every individual in the metadata (any status), to explain why a sample has no rows. */
   seqrStatus: Map<string, string>;
   /** Individuals with at least one seqr-tagged variant. */
@@ -36,6 +44,7 @@ export interface BuildResult {
 
 export function buildSolvedTable(inputs: PipelineInputs): BuildResult {
   const padjCutoff = inputs.padjCutoff ?? DEFAULT_PADJ_CUTOFF;
+  const outriderCutoff = inputs.outriderCutoff ?? DEFAULT_OUTRIDER_CUTOFF;
   const cohort: Cohort = inputs.cohort ?? "solved";
 
   // seqr variants: union of both tables, one row per (sample, hgvsc, consequence)
@@ -82,6 +91,7 @@ export function buildSolvedTable(inputs: PipelineInputs): BuildResult {
       return acc;
     }, {} as Record<string, { total: number; inCohort: number }>),
     fraser: {},
+    outrider: {},
     rows: 0,
     rowsWithOutliers: 0,
     samplesWithOutliers: 0,
@@ -104,13 +114,23 @@ export function buildSolvedTable(inputs: PipelineInputs): BuildResult {
   });
   const fraserSummary = summarizeFraser(outliers);
 
+  // OUTRIDER per tissue (optional); the table carries gene symbols already
+  const outriderPerSample: Record<string, Map<string, number>> = {};
+  const outriderOutliers: OutriderOutlier[] = Object.entries(inputs.outrider ?? {}).flatMap(([tissue, rows]) => {
+    const r = loadOutriderSignificant(rows, tissue, rnaAll, outriderCutoff);
+    outriderPerSample[tissue] = r.stats.perSample;
+    stats.outrider[tissue] = { total: r.stats.total, significant: r.stats.significant, wgsMapped: r.stats.wgsMapped };
+    return r.outliers;
+  });
+  const outriderSummary = summarizeOutrider(outriderOutliers);
+
   // per-sample outlier counts for ranking (every sample in the run, not only solved ones)
   const rnaById = new Map(rnaAll.map((r) => [r.sampleId, r]));
   const sampleOutliers: SampleOutlierCount[] = [];
   for (const [tissue, st] of Object.entries(stats.fraser)) {
     for (const [rnaSampleId, count] of st.perSample) {
       const wgs = rnaById.get(rnaSampleId)?.wgsSampleId ?? null;
-      sampleOutliers.push({ tissue, rnaSampleId, wgsSampleId: wgs, inCohort: !!wgs && solvedIds.has(wgs), count });
+      sampleOutliers.push({ tissue, rnaSampleId, wgsSampleId: wgs, inCohort: !!wgs && solvedIds.has(wgs), count, outriderCount: outriderPerSample[tissue]?.get(rnaSampleId) ?? 0 });
     }
   }
 
@@ -165,7 +185,10 @@ export function buildSolvedTable(inputs: PipelineInputs): BuildResult {
   const rows: SolvedRow[] = [];
   if (cohort === "untagged") {
     // one row per (sample, tissue, gene) with a significant outlier, from the FRASER2 summary
-    for (const [key, hit] of fraserSummary) {
+    // genes with a FRASER2 or an OUTRIDER outlier
+    for (const key of new Set([...fraserSummary.keys(), ...outriderSummary.keys()])) {
+      const hit = fraserSummary.get(key);
+      const ohit = outriderSummary.get(key);
       const [sample, tissue, gene] = key.split("\u0000");
       if (!solvedIds.has(sample) || !tissuesBySample.get(sample)?.has(tissue)) continue;
       const geneSet = geneSetOf(gene);
@@ -177,13 +200,16 @@ export function buildSolvedTable(inputs: PipelineInputs): BuildResult {
         Solved_gene: gene,
         hgvsc: "",
         Tissue: tissue,
-        FRASER2_sig_outlier_count: hit.count,
+        FRASER2_sig_outlier_count: hit?.count ?? 0,
         "Seqr_tagged_variants (N>0)": 0,
         Seqr_variant_consequence: "",
         TPM_in_sample: tpm.inSample,
         Median_TPM_in_tissue_cohort: tpm.cohortMedian,
-        delta_psi: hit.deltaPsi,
-        "p-value": hit.pValue,
+        delta_psi: hit?.deltaPsi ?? "",
+        "p-value": hit?.pValue ?? "",
+        OUTRIDER_sig_outlier_count: ohit?.count ?? 0,
+        outrider_zscore: ohit?.zScore ?? "",
+        outrider_padj: ohit?.padj ?? "",
         Gene_set: geneSet,
       });
     }
@@ -193,6 +219,7 @@ export function buildSolvedTable(inputs: PipelineInputs): BuildResult {
     const consequences = new Set(genes.flatMap((g) => [...perGene.get(pairKey(sample, g))!.consequences]));
     for (const tissue of [...(tissuesBySample.get(sample) ?? [])].sort()) {
       const hits = genes.map((g) => fraserSummary.get(fraserKey(sample, tissue, g))).filter((h): h is FraserSummary => !!h);
+      const ohits = genes.map((g) => outriderSummary.get(fraserKey(sample, tissue, g))).filter((h): h is NonNullable<typeof h> => !!h);
       const tpm = genes.map((g) => tpmColumns(sample, tissue, g, rna, matrices));
       rows.push({
         Sample_ID: sample,
@@ -207,6 +234,9 @@ export function buildSolvedTable(inputs: PipelineInputs): BuildResult {
         Median_TPM_in_tissue_cohort: tpm.map((t) => t.cohortMedian).filter(Boolean).join(SEP),
         delta_psi: hits.map((h) => h.deltaPsi).join(SEP),
         "p-value": hits.map((h) => h.pValue).join(SEP),
+        OUTRIDER_sig_outlier_count: ohits.reduce((n, h) => n + h.count, 0),
+        outrider_zscore: ohits.map((h) => h.zScore).join(SEP),
+        outrider_padj: ohits.map((h) => h.padj).join(SEP),
         Gene_set: genes.map(geneSetOf).filter(Boolean).join(SEP),
       });
     }
@@ -224,5 +254,5 @@ export function buildSolvedTable(inputs: PipelineInputs): BuildResult {
   stats.samplesWithOutliers = new Set(rows.filter((r) => r.FRASER2_sig_outlier_count > 0).map((r) => r.Sample_ID)).size;
   const seqrStatus = new Map<string, string>();
   for (const r of inputs.seqrMetadata) if (!isBlank(r.individual_id)) seqrStatus.set(r.individual_id, (r.solved_status ?? "").trim());
-  return { rows, stats, sampleOutliers, seqrStatus, taggedIds: tagged };
+  return { rows, stats, sampleOutliers, fraserOutliers: outliers, outriderOutliers, seqrStatus, taggedIds: tagged };
 }

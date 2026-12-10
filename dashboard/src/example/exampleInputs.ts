@@ -73,6 +73,13 @@ TTN,9
 DMD,0
 `;
 
+/** OUTRIDER (expression) results: ABG05 has TNNI1 under-expressed in muscle; OTHER has TTN over-expressed. */
+export const muscleOutriderTsv = `sampleID\tgeneID\tsymbol\tbiotype\tpValue\tpadjust\tzScore\trawcounts\tnormcounts\tmeanCorrected\tdescription\tchr\tstart\tend\tstrand\tq
+ABG05\tENSG1\tTNNI1\tprotein_coding\t1e-8\t0.001\t-4.2\t12\t15.3\t180.1\tdesc\t1\t1\t2\t1\t40
+ABG05\tENSG2\tSAMD11\tprotein_coding\t0.01\t0.5\t-1.1\t50\t49\t60\tdesc\t1\t1\t2\t1\t40
+OTHER\tENSG5\tTTN\tprotein_coding\t1e-6\t0.02\t3.8\t900\t880\t200\tdesc\t2\t1\t2\t1\t40
+`;
+
 export function exampleInputs(statuses: Record<string, string> = allSolved): PipelineInputs {
   return {
     allVariants: parseTable(allVariantsCsv),
@@ -81,6 +88,7 @@ export function exampleInputs(statuses: Record<string, string> = allSolved): Pip
     rnaMetadata: parseTable(rnaMetadataCsv),
     geneMap: parseTable(geneMapCsv),
     fraser: { muscle: parseTable(muscleFraserTsv), fibroblasts: parseTable(fibroFraserTsv) },
+    outrider: { muscle: parseTable(muscleOutriderTsv) },
     tpm: { muscle: muscleTpmCsv, fibroblasts: fibroTpmCsv },
   };
 }

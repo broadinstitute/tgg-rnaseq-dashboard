@@ -18,7 +18,8 @@ import "./styles.css";
 const DEFAULT_FILE = `${__DATA_DIR__}/solved_table.csv`;
 
 function toSolvedRows(rows: Row[]): SolvedRow[] {
-  const missing = OUTPUT_COLUMNS.filter((c) => rows.length && !(c in rows[0]) && c !== "Solved_status" && c !== "Gene_set");
+  const OPTIONAL = new Set<string>(["Solved_status", "Gene_set", "OUTRIDER_sig_outlier_count", "outrider_zscore", "outrider_padj"]);
+  const missing = OUTPUT_COLUMNS.filter((c) => rows.length && !(c in rows[0]) && !OPTIONAL.has(c));
   if (missing.length) throw new Error(`Table is missing columns: ${missing.join(", ")}`);
   return rows.map((r) => ({
     Sample_ID: r.Sample_ID,
@@ -33,6 +34,9 @@ function toSolvedRows(rows: Row[]): SolvedRow[] {
     Median_TPM_in_tissue_cohort: r.Median_TPM_in_tissue_cohort ?? "",
     delta_psi: r.delta_psi ?? "",
     "p-value": r["p-value"] ?? "",
+    OUTRIDER_sig_outlier_count: Number(r.OUTRIDER_sig_outlier_count) || 0,
+    outrider_zscore: r.outrider_zscore ?? "",
+    outrider_padj: r.outrider_padj ?? "",
     Gene_set: r.Gene_set ?? "",
   }));
 }

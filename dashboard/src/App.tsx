@@ -3,6 +3,7 @@ import { signIn, signOut, type Session } from "./auth/googleAuth";
 import ConsequenceBar from "./components/ConsequenceBar";
 import DataPanel, { type BucketInput, type LocalInput } from "./components/DataPanel";
 import SampleOutlierRank from "./components/SampleOutlierRank";
+import SamplePanel from "./components/SamplePanel";
 import SolvedTable from "./components/SolvedTable";
 import Tabs from "./components/Tabs";
 import Stats, { type StatItem } from "./components/Stats";
@@ -63,6 +64,7 @@ export default function App() {
   const [bucketError, setBucketError] = useState("");
   const [localInputs, setLocalInputs] = useState<LocalInput[]>([]);
   const [padjCutoff, setPadjCutoff] = useState(0.05);
+  const [outriderCutoff, setOutriderCutoff] = useState(0.05);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -157,16 +159,16 @@ export default function App() {
   // Live cutoff: once a table exists, a change to the FRASER2 padjust threshold rebuilds it from the
   // inputs already in memory (no bucket reads), after a short pause so typing does not thrash.
   useEffect(() => {
-    if (!lastInputs || lastInputs.padjCutoff === padjCutoff) return;
-    if (!(padjCutoff > 0 && padjCutoff <= MAX_PADJ)) return;
+    if (!lastInputs || (lastInputs.padjCutoff === padjCutoff && lastInputs.outriderCutoff === outriderCutoff)) return;
+    if (!(padjCutoff > 0 && padjCutoff <= MAX_PADJ) || !(outriderCutoff > 0 && outriderCutoff <= MAX_PADJ)) return;
     const id = setTimeout(() => {
-      const inputs = { ...lastInputs, padjCutoff };
+      const inputs = { ...lastInputs, padjCutoff, outriderCutoff };
       setResults(buildBoth(inputs));
       setLastInputs(inputs);
       setSaved("");
     }, 300);
     return () => clearTimeout(id);
-  }, [padjCutoff, lastInputs]);
+  }, [padjCutoff, outriderCutoff, lastInputs]);
 
   /** Tissue labels seen anywhere, for file-name guessing and autocomplete. */
   const knownTissues = [...new Set([
@@ -288,26 +290,28 @@ export default function App() {
     setError(""); setResults(null); setSaved(""); setLastInputs(null); setBusy(true);
     try {
       if (!(padjCutoff > 0 && padjCutoff <= MAX_PADJ)) throw new Error(`FRASER2 padjust cutoff must be between 0 and ${MAX_PADJ}.`);
+      if (!(outriderCutoff > 0 && outriderCutoff <= MAX_PADJ)) throw new Error(`OUTRIDER padjust cutoff must be between 0 and ${MAX_PADJ}.`);
       const unknown = localInputs.filter((l) => !l.kind);
       if (unknown.length) throw new Error(`Not recognised: ${unknown.map((u) => u.fileName).join(", ")}. Remove them or check their columns.`);
       const noTissue = [
-        ...localInputs.filter((l) => (l.kind === "fraser" || l.kind === "tpm") && !l.tissue).map((l) => l.fileName),
-        ...(releaseFiles ?? []).filter((b) => b.kind === "fraser" && !b.tissue).map((b) => b.object.name.split("/").pop()!),
+        ...localInputs.filter((l) => (l.kind === "fraser" || l.kind === "outrider" || l.kind === "tpm") && !l.tissue).map((l) => l.fileName),
+        ...(releaseFiles ?? []).filter((b) => (b.kind === "fraser" || b.kind === "outrider") && !b.tissue).map((b) => b.object.name.split("/").pop()!),
       ];
       if (noTissue.length) throw new Error(`Choose a tissue for: ${noTissue.join(", ")}.`);
 
       // every tissue that has a FRASER2 or TPM input, from dropped files, the release or the shared folder
       const tissues = [...new Set<string>([
-        ...localInputs.filter((l) => l.kind === "fraser" || l.kind === "tpm").map((l) => l.tissue!),
+        ...localInputs.filter((l) => l.kind === "fraser" || l.kind === "outrider" || l.kind === "tpm").map((l) => l.tissue!),
         ...(releaseFiles ?? []).filter((b) => b.tissue).map((b) => b.tissue!),
         ...(shared ?? []).filter((b) => b.tissue).map((b) => b.tissue!),
       ])];
       const fixedKinds = ["seqrMetadata", "rnaMetadata", "allVariants", "priorityVariants", "geneMap", ...GENE_SET_KINDS] as InputKind[];
-      setStatus(`Reading ${fixedKinds.length + 2 * tissues.length} inputs…`);
-      const [fixedTexts, fraserTexts, tpmTexts] = await Promise.all([
+      setStatus(`Reading ${fixedKinds.length + 3 * tissues.length} inputs…`);
+      const [fixedTexts, fraserTexts, tpmTexts, outriderTexts] = await Promise.all([
         Promise.all(fixedKinds.map((k) => readInput(k))),
         Promise.all(tissues.map((t) => readInput("fraser", t))),
         Promise.all(tissues.map((t) => readInput("tpm", t))),
+        Promise.all(tissues.map((t) => readInput("outrider", t))),
       ]);
       const texts: Partial<Record<InputKind, string>> = Object.fromEntries(fixedKinds.map((k, i) => [k, fixedTexts[i]]));
       const missing = REQUIRED_KINDS.filter((k) => !texts[k]);
@@ -323,12 +327,15 @@ export default function App() {
           GENE_SET_KINDS.filter((k) => texts[k]).map((k) => [GENE_SET_LABELS[k], JSON.parse(texts[k]!) as string[]]),
         ),
         fraser: {},
+        outrider: {},
         tpm: {},
         padjCutoff,
+        outriderCutoff,
       };
       tissues.forEach((t, i) => {
         if (fraserTexts[i]) inputs.fraser[t] = parseTable(fraserTexts[i]);
         if (tpmTexts[i]) inputs.tpm[t] = parseTpmMatrix(tpmTexts[i]);
+        if (outriderTexts[i]) inputs.outrider![t] = parseTable(outriderTexts[i]);
       });
       const complete = tissues.filter((t) => (inputs.fraser[t] || inputs.fraser[ALL_TISSUES]) && inputs.tpm[t]);
       if (!complete.length) {
@@ -418,9 +425,16 @@ export default function App() {
               type="number" step="0.01" min="0" max={MAX_PADJ} value={padjCutoff} disabled={busy}
               onChange={(e) => setPadjCutoff(Number(e.target.value))} style={{ width: 80 }}
             />
-            <span className="muted small">(≤ {MAX_PADJ}; the table updates as you change it)</span>
           </label>
-          {padjCutoff > MAX_PADJ && <span className="warn-inline">padjust cutoff must be ≤ {MAX_PADJ}</span>}
+          <label className="row small muted" title="Significant OUTRIDER expression outliers have padjust at or below this value. Keep it at or below 0.3.">
+            OUTRIDER padjust ≤
+            <input
+              type="number" step="0.01" min="0" max={MAX_PADJ} value={outriderCutoff} disabled={busy}
+              onChange={(e) => setOutriderCutoff(Number(e.target.value))} style={{ width: 80 }}
+            />
+          </label>
+          <span className="muted small">(both ≤ {MAX_PADJ}; the table updates as you change them)</span>
+          {(padjCutoff > MAX_PADJ || outriderCutoff > MAX_PADJ) && <span className="warn-inline">cutoffs must be ≤ {MAX_PADJ}</span>}
           {result && release && tokenValid && (
             <button onClick={saveToRelease} disabled={busy} title={`Write ${solvedTableName(cohort, tissue, padjCutoff)} to ${release}`}>
               Save to release
@@ -449,8 +463,20 @@ export default function App() {
             aside={<TissueSelect tissues={tissuesOf(result.rows)} value={tissue} onChange={setTissue} />}
           />
         )}
-        {result && (
+        {result && results && sampleSel && (
           <div ref={tableRef}>
+            <SamplePanel
+              sample={sampleSel} results={results} cohort={cohort} tissue={tissue}
+              padjCutoff={lastInputs?.padjCutoff ?? padjCutoff} outriderCutoff={lastInputs?.outriderCutoff ?? outriderCutoff}
+              geneSets={lastInputs?.geneSets ?? {}}
+              siblings={[...new Set(result.rows.filter((r) => !tissue || r.Tissue === tissue).map((r) => r.Sample_ID))]}
+              allSamples={[...new Set([...(Object.values(results) as BuildResult[]).flatMap((r) => r.rows.map((x) => x.Sample_ID)), ...result.sampleOutliers.map((s) => s.wgsSampleId).filter((s): s is string => !!s)])].sort()}
+              onSelect={selectSample} onClose={() => setSampleSel(null)}
+            />
+          </div>
+        )}
+        {result && (
+          <div ref={sampleSel ? undefined : tableRef}>
             <SolvedTable rows={result.rows} tissue={tissue} hideColumns={untagged ? VARIANT_COLUMNS : GENE_SET_COLUMNS} showStatusFilter={cohort === "solved"}
                          title={cohort === "solved" ? "Solved" : cohort === "unsolved" ? "Unsolved with seqr variants" : "Unsolved with no seqr variants"}
                          plots={plotTabs.map((t) => ({ label: t.label, open: () => openPlot(t.id) }))}

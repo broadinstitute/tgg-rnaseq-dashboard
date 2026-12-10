@@ -1,7 +1,7 @@
 /** Recognise which pipeline input a file is from its header, so users never label files. */
 
 export type InputKind =
-  | "seqrMetadata" | "rnaMetadata" | "geneMap" | "allVariants" | "priorityVariants" | "fraser" | "tpm"
+  | "seqrMetadata" | "rnaMetadata" | "geneMap" | "allVariants" | "priorityVariants" | "fraser" | "outrider" | "tpm"
   | "constrainedGenes" | "diseaseGenes";
 
 export const KIND_LABELS: Record<InputKind, string> = {
@@ -11,6 +11,7 @@ export const KIND_LABELS: Record<InputKind, string> = {
   allVariants: "seqr all variants",
   priorityVariants: "seqr priority variants",
   fraser: "FRASER2 results",
+  outrider: "OUTRIDER results",
   tpm: "TPM matrix",
   constrainedGenes: "constrained genes",
   diseaseGenes: "disease-associated genes",
@@ -21,7 +22,7 @@ export const GENE_SET_KINDS: InputKind[] = ["constrainedGenes", "diseaseGenes"];
 export const GENE_SET_LABELS: Record<string, string> = { constrainedGenes: "constrained", diseaseGenes: "disease-associated" };
 
 export const REQUIRED_KINDS: InputKind[] = ["seqrMetadata", "rnaMetadata", "allVariants", "priorityVariants"];
-export const PER_TISSUE_KINDS: InputKind[] = ["fraser", "tpm"];
+export const PER_TISSUE_KINDS: InputKind[] = ["fraser", "outrider", "tpm"];
 
 export function headerColumns(text: string): string[] {
   const firstLine = text.startsWith("#1.2") ? text.split("\n")[2] ?? "" : text.split("\n")[0] ?? "";
@@ -47,6 +48,7 @@ export function detectKind(text: string, fileName = ""): InputKind | null {
   if (has("participant_id", "gene_of_interest")) return "allVariants";
   if (has("worst_consequence", "hgvsc") && [...cols].some((c) => /^sample_\d+$/.test(c))) return "priorityVariants";
   if (has("sampleID", "padjust", "deltaPsi")) return "fraser";
+  if (has("sampleID", "geneID", "zScore", "padjust")) return "outrider";
   if (cols.has("gene") && cols.size > 1 && !has("hgvsc")) return "tpm"; // genes x samples matrix export
   return null;
 }
@@ -55,13 +57,14 @@ export function detectKind(text: string, fileName = ""): InputKind | null {
 const COMMON_TISSUES = ["muscle", "fibroblasts", "whole_blood", "blood", "lymphocytes", "ipsc", "skin"];
 
 const FRASER_NAME = /^fraser2?[_-](.+?)\.(csv|tsv|txt)(\.gz)?$/i;
+const OUTRIDER_NAME = /^outrider[_-](.+?)\.(csv|tsv|txt)(\.gz)?$/i;
 const TPM_NAME = /^(.+?)[_-]gene[_-]tpm\.(csv|tsv|txt)(\.gz)?$/i;
 
 /** Tissue named in a file name: "fraser2_muscle.csv" -> "muscle", "fibroblasts_gene_tpm.csv.gz" -> "fibroblasts".
  *  Falls back to any known tissue word in the name, else null (the user types it). */
 export function detectTissue(fileName: string, known: string[] = []): string | null {
   const base = fileName.split("/").pop() ?? fileName;
-  const m = FRASER_NAME.exec(base) ?? TPM_NAME.exec(base);
+  const m = FRASER_NAME.exec(base) ?? OUTRIDER_NAME.exec(base) ?? TPM_NAME.exec(base);
   if (m) return m[1].toLowerCase();
   const lower = base.toLowerCase();
   return [...known, ...COMMON_TISSUES].find((t) => lower.includes(t.toLowerCase())) ?? null;
@@ -84,6 +87,8 @@ export function classifyBucketFile(objectName: string): { kind: InputKind; tissu
   if (fixed) return { kind: fixed };
   const f = FRASER_NAME.exec(base);
   if (f) return { kind: "fraser", tissue: f[1].toLowerCase() };
+  const o = OUTRIDER_NAME.exec(base);
+  if (o) return { kind: "outrider", tissue: o[1].toLowerCase() };
   const t = TPM_NAME.exec(base);
   if (t) return { kind: "tpm", tissue: t[1].toLowerCase() };
   return null;
@@ -99,7 +104,10 @@ export function classifyReleaseFile(objectName: string, known: string[] = []): {
   const base = objectName.split("/").pop() ?? objectName;
   const fixed = FIXED_BUCKET_FILES[base];
   if (fixed) return { kind: fixed, tissue: null };
-  if (base.startsWith("solved_table")) return null;   // tables the page saved back; not an input
+  if (/^(solved|unsolved|untagged)_table/.test(base)) return null;   // tables the page saved back; not an input
   if (!TABLE_NAME.test(base)) return null;
+  const o = OUTRIDER_NAME.exec(base);
+  if (o) return { kind: "outrider", tissue: o[1].toLowerCase() };
+  if (/outrider/i.test(base)) return { kind: "outrider", tissue: detectTissue(base, known) };
   return { kind: "fraser", tissue: detectTissue(base, known) };
 }
